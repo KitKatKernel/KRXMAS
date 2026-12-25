@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Kristin's Christmas Card Trivia Vault — Core App Logic (v11)
+   Kristin's Christmas Card Trivia Vault — Core App Logic (v12)
    5 Unlocked Eras + 125-Q Hard Mode + Option 4 Transparent Chibi Multi-Actor Sprites
    ========================================================================== */
 
@@ -806,12 +806,20 @@
     let stageFrame = 0;
     let lastTick = performance.now();
 
+    function getSpriteFrameSize(node) {
+      const w = node.clientWidth || node.offsetWidth;
+      if (w > 0) return w;
+      const rect = node.getBoundingClientRect();
+      if (rect && rect.width > 0) return Math.round(rect.width);
+      const cssVar = parseFloat(window.getComputedStyle(node).getPropertyValue("--s"));
+      return Number.isFinite(cssVar) && cssVar > 0 ? cssVar : 50;
+    }
+
     function applyToSprites(root) {
       if (!root) return;
       const nodes = root.querySelectorAll(".chibi-sprite");
       nodes.forEach((node) => {
-        const size = node.offsetWidth;
-        if (!size) return;
+        const size = getSpriteFrameSize(node);
         const row = Number(node.dataset.spriteRow || 0);
         const offset = Number(node.dataset.spriteFrameOffset || 0);
         const isTriviaScreen = Boolean(node.closest("#screen-game"));
@@ -822,7 +830,11 @@
           : prefersReduced
             ? staticFrame
             : (globalFrame + offset) % FRAMES;
-        node.style.backgroundPosition = `${-(f * size)}px ${-(row * size)}px`;
+        const posX = `${-(f * size)}px`;
+        const posY = `${-(row * size)}px`;
+        node.style.backgroundPositionX = posX;
+        node.style.backgroundPositionY = posY;
+        node.style.backgroundPosition = `${posX} ${posY}`;
       });
     }
 
@@ -840,6 +852,11 @@
     }
 
     function tick(now) {
+      if (document.hidden) {
+        lastTick = now;
+        window.requestAnimationFrame(tick);
+        return;
+      }
       const lightsState = document.body.getAttribute("data-lights-state");
       const lockerFireOn = Boolean(
         lockerState.firePreview &&
@@ -863,11 +880,21 @@
     // Quietly preload all 11 transparent sprite sheets in background
     SPRITE_ASSETS.forEach((src) => {
       const img = new Image();
+      img.decoding = "async";
       img.src = src;
     });
 
     window.addEventListener("resize", syncNow, { passive: true });
+    window.addEventListener("orientationchange", () => setTimeout(syncNow, 120), { passive: true });
+    window.addEventListener("pageshow", syncNow, { passive: true });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        lastTick = performance.now();
+        syncNow();
+      }
+    });
     window.requestAnimationFrame(tick);
+    setTimeout(syncNow, 80);
 
     return { syncNow, resetStagePhase };
   }
